@@ -36,38 +36,104 @@ flowchart LR
 
 ## Quick start
 
-Requires Python 3.11+ and Git. This PowerShell example uses a **synthetic course**;
-no account or token is needed.
+Install Python **3.11 or newer** with `venv` support. The commands below select
+Python 3.12 explicitly. If you have another supported version, substitute its
+launcher or executable. Install Git to check and apply the patch in the demo.
+
+Download the wheel (`.whl`), the Python source archive (`.tar.gz`), and
+`SHA256SUMS` from [release v0.1.1](https://github.com/galua-study/stepik-author-tools/releases/tag/v0.1.1)
+into an empty directory outside any Git checkout. Open a terminal there. The
+wheel installs the CLI and library. The archive supplies the `examples/demo` course.
+
+### Windows (PowerShell)
+
+Check that the wheel and source archive each print `OK` before continuing.
 
 ```powershell
-git clone https://github.com/galua-study/stepik-author-tools.git
-cd stepik-author-tools
-py -3 -m venv .venv
-.\.venv\Scripts\python.exe -m pip install .
-.\.venv\Scripts\Activate.ps1
+Get-Content ./SHA256SUMS | ForEach-Object {
+    $expected, $file = $_ -split '  ', 2
+    if ((Get-FileHash -Algorithm SHA256 -LiteralPath $file).Hash -ne $expected) {
+        throw "Checksum mismatch for $file"
+    }
+    Write-Output "OK  $file"
+}
+```
 
+To use the CLI and library in a project, create a virtual environment.
+
+```powershell
+py -3.12 -m venv .venv
+.\.venv\Scripts\python.exe -m pip install ./stepik_author_tools-0.1.1-py3-none-any.whl
+$env:Path = "$PWD\.venv\Scripts;$env:Path"
+```
+
+For a user-wide CLI, install the wheel with pipx instead.
+
+```powershell
+py -3.12 -m pip install --user pipx
+$pythonExe = py -3.12 -c "import sys; print(sys.executable)"
+py -3.12 -m pipx install --python "$pythonExe" ./stepik_author_tools-0.1.1-py3-none-any.whl
+$binDir = py -3.12 -m pipx environment --value PIPX_BIN_DIR
+$env:Path = "$binDir;$env:Path"
+```
+
+### Linux and macOS (POSIX shell)
+
+On Linux, run `sha256sum -c SHA256SUMS`. On macOS, run `shasum -a 256 -c SHA256SUMS`.
+Continue once both the wheel and the source archive show `OK`.
+
+To use the CLI and library in a project, create a virtual environment.
+
+```sh
+python3.12 -m venv .venv
+.venv/bin/python -m pip install ./stepik_author_tools-0.1.1-py3-none-any.whl
+. .venv/bin/activate
+```
+
+For a user-wide CLI, install the wheel with pipx instead. If you need pipx, use
+`sudo apt install pipx` on Ubuntu or `brew install pipx` on macOS.
+[Installation on other distributions](https://pipx.pypa.io/stable/how-to/install-pipx.html)
+
+```sh
+pipx install --python python3.12 ./stepik_author_tools-0.1.1-py3-none-any.whl
+export PATH="$(pipx environment --value PIPX_BIN_DIR):$PATH"
+```
+
+The PATH changes above apply to this terminal. For future terminals, pipx users
+can run `py -3.12 -m pipx ensurepath` on Windows or `pipx ensurepath` on Linux/macOS.
+
+### Try the demo
+
+Run these commands in the same terminal on any of the three platforms. The
+demo uses fictional IDs and saved snapshots, so it works without a Stepik account.
+
+```text
+tar -xf stepik_author_tools-0.1.1.tar.gz
+cd stepik_author_tools-0.1.1
 stepik-author build examples/demo --out out/import
 stepik-author diff examples/demo --remote examples/demo/remote-edited.json
+```
+
+The build writes seven `.step` files. The first diff exits with **1** because the
+edited snapshot changes a question, an answer key, a Python line, and the order of
+two steps. Prepare a patch against the demo baseline.
+
+```text
 stepik-author pull examples/demo --remote examples/demo/remote-edited.json --base examples/demo/baseline.json --out out/review.patch
 ```
 
-On Linux/macOS use `python3 -m venv .venv` and `source .venv/bin/activate`.
-If PowerShell activation is restricted, call `.\.venv\Scripts\stepik-author.exe` directly.
+Review `out/review.patch` and `out/review.patch.json`. The patch updates three
+files and preserves the local author explanation. Check it, apply it to the
+extracted demo, then compare again.
 
-The demo builds **seven steps**. Diff reports a changed question, a changed answer
-key, a changed Python line, and moves between positions 5 and 6. Pull proposes
-changes to three files while preserving the local author explanation.
-The demo IDs are fictional; use these fixtures only with `--remote`.
-
-Inspect `out/review.patch` and `out/review.patch.json`, then apply:
-
-```powershell
+```text
 git apply --check --directory=examples/demo out/review.patch
 git apply --directory=examples/demo out/review.patch
 stepik-author diff examples/demo --remote examples/demo/remote-edited.json
 ```
 
-The final diff should be empty. Paths in the patch are relative to the course root.
+The final diff should report `No semantic differences.` and exit with **0**.
+Paths in the patch are relative to the course root.
 Generated outputs must not alias course sources, the manifest, or CLI input files.
 Such collisions are rejected before writing. Patches retain UTF-8 BOMs and existing
 line endings, including unchanged lines in files with mixed endings.
@@ -343,20 +409,10 @@ The library runs independently of the CLI; MCP transport and REST writes are fut
 
 ## Installation and releases
 
-Download the wheel for your release from [GitHub Releases](https://github.com/galua-study/stepik-author-tools/releases).
-Each release also includes a source archive with the demo course and a `SHA256SUMS` file.
-With Python 3.11 or later, run these commands in the download directory to install
-the v0.1.1 CLI in its own environment:
-
-```powershell
-py -m pip install --user pipx
-py -m pipx ensurepath
-# Open a new terminal after ensurepath
-pipx install ./stepik_author_tools-0.1.1-py3-none-any.whl
-```
-
-For library use, install the same wheel into your project's environment with
-`python -m pip install ./stepik_author_tools-0.1.1-py3-none-any.whl`.
+See the [quick start](#quick-start) to install a published release.
+Release CI installs the wheel on Windows, Ubuntu, and macOS (Intel and Apple
+silicon) with Python 3.11 and 3.13, and the source archive on Ubuntu with
+Python 3.12. Other Linux distributions can use the POSIX instructions.
 
 ```mermaid
 flowchart LR
@@ -396,9 +452,15 @@ These scripts are included in the source archive and checked by Ruff and mypy.
 
 ## Development
 
-Activate the project's virtual environment, then run from the repository root:
+Clone the repository and enter the checkout. Create and activate a Python 3.11+
+virtual environment there, then install the editable package and development tools.
 
-```powershell
+```text
+git clone https://github.com/galua-study/stepik-author-tools.git
+cd stepik-author-tools
+```
+
+```text
 python -m pip install -e '.[dev]'
 python -m ruff check .
 python -m ruff format --check .
